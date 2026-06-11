@@ -1,0 +1,18 @@
+task ResearchAndDraft
+  goal: "Summarize the 3 most-cited papers on diffusion models"
+  ctx: user.prefs.style = "concise"
+
+  # Retrieve top papers from academic search
+  fetch papers <- @scholar.search("diffusion models", top=10)
+  rank papers by citations take 3
+
+  # Summarize all three in parallel
+  par
+    summary_1 <- @llm.summarize(papers[0])
+    summary_2 <- @llm.summarize(papers[1])
+    summary_3 <- @llm.summarize(papers[2])
+
+  draft <- @llm.compose(summary_1, summary_2, summary_3)
+
+  guard draft.word_count > 100 else retry(max=2, backoff=exp)
+  emit draft as result
