@@ -2,24 +2,21 @@ task CoordinateResearchTeam
   goal: "Run a multi-agent research pipeline with specialist sub-agents"
   ctx: topic = "climate tipping points", depth = "deep"
 
-  # Kick off three specialist agents concurrently
-  par
-    delegate @web_agent    WebSearch(query=topic, max_results=20)
-    delegate @data_agent   DataAnalysis(topic=topic)
-    delegate @expert_agent ExpertSummary(topic=topic, style="academic")
+  # delegate is non-blocking: these three run concurrently
+  web_results    <- delegate @web_agent    WebSearch(query=topic, max_results=20)
+  data_results   <- delegate @data_agent   DataAnalysis(topic=topic)
+  expert_summary <- delegate @expert_agent ExpertSummary(topic=topic, style="academic")
 
-  # Wait for all delegates with individual timeouts
   await web_results    timeout 60s
   await data_results   timeout 120s
   await expert_summary timeout 90s
 
-  # Guard: at least web and expert must have succeeded
   guard web_results != nil    else raise NotFound "web agent failed"
   guard expert_summary != nil else raise NotFound "expert agent failed"
 
-  # Synthesize with a tolerant par — data is nice-to-have
+  # data is nice-to-have: a failed branch becomes nil instead of aborting
   par tolerant
-    chart <- @code.run("plot_data.py", data=data_results)
+    chart  <- @code.run("plot_data.py", data=data_results)
     digest <- @llm.compose(web_results, expert_summary, data_results)
 
   guard digest != nil else raise BadOutput "synthesis failed"
@@ -36,7 +33,7 @@ task WebSearch
 
 
 task DataAnalysis
-  goal: "Pull quantitative data and return a summary table"
+  goal: "Pull quantitative data and return a summary"
 
   memo dataset <- @db.get("climate_datasets", topic=topic)
   guard dataset != nil else raise NotFound "no dataset for topic"
@@ -48,6 +45,6 @@ task ExpertSummary
   goal: "Retrieve and summarise expert opinions"
 
   fetch opinions <- @scholar.search(topic, top=5)
-  summary <- opinions >> @llm.summarize
-  formatted <- @llm.compose(summary, style=style)
+  summaries <- opinions >> @llm.summarize
+  formatted <- @llm.compose(summaries, style=style)
   emit formatted as result

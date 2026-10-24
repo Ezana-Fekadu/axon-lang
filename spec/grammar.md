@@ -45,8 +45,8 @@ emit_stmt    ::= "emit" expr "as" ("result" | "side_effect") NEWLINE
 memo_stmt    ::= "memo" IDENT "<-" tool_call NEWLINE
 recall_stmt  ::= IDENT "<-" "recall" string NEWLINE
 
-delegate_stmt ::= "delegate" tool_ref IDENT ("(" arg_list ")")? NEWLINE
-await_stmt   ::= "await" IDENT ("timeout" duration)? NEWLINE
+delegate_stmt ::= (IDENT "<-")? "delegate" tool_ref IDENT ("(" arg_list ")")? NEWLINE
+await_stmt   ::= "await" IDENT ("timeout" duration)? NEWLINE   // rebinds IDENT to the resolved value
 
 raise_stmt   ::= "raise" failure_type string NEWLINE
 retry_stmt   ::= "retry" ("(" retry_opts ")")? NEWLINE
@@ -58,7 +58,7 @@ comment      ::= "#" .* NEWLINE
 
 ```ebnf
 expr         ::= pipe_expr
-pipe_expr    ::= primary (">>" tool_ref)*
+pipe_expr    ::= comparison (">>" tool_ref "." IDENT ("(" arg_list? ")")?)*   // parens optional after >>
 primary      ::= tool_call
                | access_expr
                | string
@@ -122,3 +122,15 @@ Mixed tabs/spaces are a parse error.
 - `par tolerant` — if any branch raises a recoverable error, that branch returns `nil` and execution continues.
 - `memo` keys are computed from the tool name, operation, and argument values. Changing any argument invalidates the cache.
 - `recall` performs a semantic search over the agent's memory store; the query string is embedded and matched by cosine similarity.
+
+## Implemented semantics (reference interpreter)
+
+- **Precedence (low to high):** `>>`, comparison (`== != > < >= <=`), `+`, postfix (`.` `?.` `[ ]`).
+- **Truthiness:** `nil`, `false`, `0`, `""`, and empty collections are falsy; everything else is truthy.
+- **`par`:** every statement directly inside the block is one concurrent branch. Without `tolerant`, the first failure cancels the rest and propagates. With `tolerant`, a failed branch binds its name to `nil` and execution continues.
+- **`guard ... else retry`:** re-runs the most recent fetch/bind/recall *in the same block*, then re-checks the condition. Unrecoverable failures from the re-run propagate immediately. Exhausting `max` raises `BadOutput` with `context.attempts`. While retrying, `_retry` = `{attempt, reason}` is visible to the task.
+- **`guard x != nil else fallback(v)`:** assigns `v` to `x` (the left-hand variable). The guard must be of the form `x` or `x <op> ...`.
+- **`delegate`:** non-blocking. The target is a task in the same program, or else a tool/agent registered under the same `@name`. Delegates that are never awaited are still run to completion, and their failures are reported as warnings.
+- **Rebinding:** `rank`, `await`, retry, and `fallback` intentionally rebind an existing immutable name; ordinary `<-` does not.
+- **Built-in attributes:** `.len` (str, list, map) and `.word_count` (str). A missing map key reads as `nil`; an out-of-range list index raises `NotFound`.
+- **Not yet implemented:** slices, `.to_str()`, `*`/`-`, multi-line strings, `recall` options, static type checking.

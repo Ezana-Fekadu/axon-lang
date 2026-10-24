@@ -1,5 +1,7 @@
 # AXON Type System
 
+> **Note:** this document describes the intended type system. The reference interpreter enforces types only at runtime and only where `spec/grammar.md` ("Implemented semantics") says so. `doc`/`blob`/`ref` promotion and static inference are planned, not implemented.
+
 AXON uses a minimal structural type system. Types are inferred from tool return signatures and literal values. Explicit annotations are optional.
 
 ## Primitive Types
@@ -21,8 +23,7 @@ AXON uses a minimal structural type system. Types are inferred from tool return 
 
 Collection operations:
 - Index: `items[0]`, `items[-1]`
-- Slice: `items[1:3]`
-- Length: `items.len`
+- Length: `items.len` (also on `str` and `map`); `str.word_count`
 - Map through tool: `items >> @tool.op`
 
 ## Special Types
@@ -88,11 +89,7 @@ guard style != nil else fallback("concise")
 
 ## Type Coercion
 
-AXON does not perform implicit coercion. Concatenating `str + int` is a static error. Use explicit conversion:
-
-```axon
-msg <- "Count: " + count.to_str()
-```
+AXON does not perform implicit coercion. `str + int` raises a `BadOutput` failure **at runtime** (there is no static checker yet). An explicit conversion helper is planned but not implemented.
 
 ## Structural Compatibility
 

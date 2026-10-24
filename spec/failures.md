@@ -53,7 +53,7 @@ fetch data <- @openai.embed(doc)
 **recoverable:** `true` — wait for `context.retry_after_ms` then retry.  
 **typical context fields:** `{ "retry_after_ms": 60000, "quota": "tokens_per_min", "limit": 90000 }`
 
-The runtime's `retry(backoff=exp)` automatically reads `retry_after_ms` when present.
+*Planned:* `retry(backoff=exp)` will honour `retry_after_ms` when present. Today the backoff schedule is fixed by the `delay`/`backoff` options.
 
 ---
 
@@ -119,14 +119,16 @@ guard creds != nil else raise AuthError "vault unreachable; cannot proceed"
 par tolerant
   r1 <- @source_a.fetch(q)
   r2 <- @source_b.fetch(q)
-  r3 <- @source_c.fetch(q)
-# r1/r2/r3 are nil on individual failure; at least one must succeed downstream
-guard [r1, r2, r3].any_non_nil else raise NotFound "all sources failed"
+# r1/r2 are nil on individual failure
+guard r1 != nil else fallback(r2)
+guard r1 != nil else raise NotFound "all sources failed"
 ```
 
 ## Failure Propagation
 
-1. A `fetch` or `delegate` raises a `Failure`.
-2. If an enclosing `guard` matches, its `else` branch executes.
-3. If no `guard` catches it, the failure propagates to the parent task.
-4. An uncaught failure at the top-level task terminates execution and is returned as the task's error output, preserving `.step` and `.context` for the orchestrator.
+1. A tool call, `await`, `raise`, or runtime check raises a `Failure`.
+2. A `guard` does **not** catch tool failures; it only checks a condition and then retries, raises, or falls back.
+3. Inside `par tolerant`, a failing branch is converted to `nil` and recorded in the trace.
+4. Otherwise the failure propagates up the call chain, through `await` for delegated tasks.
+5. An uncaught failure at the top level terminates the run; `.step` (task:line) and `.context` are preserved.
+6. Delegated tasks that nobody awaits cannot propagate; their failures are reported as warnings.

@@ -1,43 +1,42 @@
 task PersonalisedAssistant
-  goal: "Answer a user query using remembered preferences and past context"
+  goal: "Answer a query using remembered preferences and past context"
+  ctx: query = "What changed in diffusion model research this year?"
 
-  # Recall structured preferences from semantic memory
-  style    <- recall "user's preferred response style"
-  persona  <- recall "user's professional context"
-  history  <- recall "recent topics the user has asked about"
+  style   <- recall "user's preferred response style"
+  persona <- recall "user's professional context"
+  history <- recall "recent topics the user has asked about"
 
-  # Fall back to defaults if memory is empty
+  # fall back to defaults when memory is empty
   guard style   != nil else fallback("concise")
   guard persona != nil else fallback("general professional")
+  guard history != nil else fallback("none")
 
-  # Fetch fresh context if needed
   par tolerant
     news   <- @web.search(query + " recent developments", max=5)
     expert <- @scholar.search(query, top=3)
 
-  # Compose a personalised response
   prompt <- @llm.compose(
     "Answer for a " + persona + " who prefers " + style + " responses.",
     "User query: " + query,
-    "Recent context: " + news,
-    "Expert sources: " + expert,
+    news,
+    expert,
     "Past topics: " + history
   )
 
   answer <- @llm.answer(prompt)
   guard answer != nil else raise BadOutput "LLM returned empty"
 
-  # Store the interaction in memory for future recall
+  # fire-and-forget: persist the interaction for future recall
   delegate @memory_agent StoreInteraction(query=query, answer=answer)
 
   emit answer as result
 
 
 task StoreInteraction
-  goal: "Persist a query-answer pair into the agent's memory store"
+  goal: "Persist a query/answer pair into the agent's memory store"
 
   memo stored <- @memory.store(
-    key="interaction:" + query[0:40],
+    key="interaction:" + query,
     value=answer,
     ttl="30d"
   )

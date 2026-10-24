@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "axon-lang"
+version = "0.1.0"
+description = "AXON: a notation for AI agent programs (experimental)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[project.scripts]
+axon = "axon.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools]
+packages = ["axon"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
